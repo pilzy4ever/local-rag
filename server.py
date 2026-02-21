@@ -28,6 +28,7 @@ class ChatRequest(BaseModel):
     message: str
     model: Optional[str] = None
     skill_name: Optional[str] = None
+    target_directory: Optional[str] = None
 
 class IngestRequest(BaseModel):
     path: str
@@ -132,7 +133,7 @@ async def chat(request: ChatRequest):
                 rag.temperature = skill["temperature"]
     
     try:
-        response = rag.query(request.message, model_override=request.model)
+        response = rag.query(request.message, model_override=request.model, source_filter=request.target_directory)
         return response
     finally:
         # Reset RAG to defaults
