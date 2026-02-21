@@ -154,6 +154,8 @@
             line-height: 1.6;
             font-size: 0.95rem;
             white-space: pre-wrap;
+            max-height: 350px;
+            overflow-y: auto;
         }
 
         .block-content code {
@@ -269,6 +271,70 @@
         .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
         .typing { font-size: 0.8rem; color: var(--text-secondary); font-family: var(--font-mono); }
+
+        /* File Tree */
+        .tree-item {
+            display: flex;
+            align-items: center;
+            padding: 2px 8px 2px 0;
+            padding-left: calc(var(--depth, 0) * 16px + 8px);
+            cursor: pointer;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            gap: 4px;
+            line-height: 22px;
+            user-select: none;
+        }
+        .tree-item:hover {
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text-primary);
+        }
+        .tree-item.active {
+            background: rgba(83, 155, 245, 0.1);
+            color: var(--accent);
+        }
+        .tree-chevron {
+            width: 16px;
+            height: 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: transform 0.15s ease;
+            color: var(--text-secondary);
+        }
+        .tree-chevron.open { transform: rotate(90deg); }
+        .tree-children { display: none; overflow: hidden; }
+        .tree-children.open { display: block; }
+        .file-icon { width: 16px; height: 16px; flex-shrink: 0; }
+        .tree-label {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Custom Scrollbars */
+        .explorer-section::-webkit-scrollbar,
+        .block-content::-webkit-scrollbar,
+        .chat-history::-webkit-scrollbar {
+            width: 6px;
+        }
+        .explorer-section::-webkit-scrollbar-track,
+        .block-content::-webkit-scrollbar-track,
+        .chat-history::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .explorer-section::-webkit-scrollbar-thumb,
+        .block-content::-webkit-scrollbar-thumb,
+        .chat-history::-webkit-scrollbar-thumb {
+            background: rgba(139, 148, 158, 0.3);
+            border-radius: 3px;
+        }
+        .explorer-section::-webkit-scrollbar-thumb:hover,
+        .block-content::-webkit-scrollbar-thumb:hover,
+        .chat-history::-webkit-scrollbar-thumb:hover {
+            background: rgba(139, 148, 158, 0.5);
+        }
 
     </style>
 </head>
@@ -398,16 +464,132 @@
         const explorer = document.getElementById('file-explorer');
         explorer.innerHTML = '';
         if (files.length === 0) {
-            explorer.innerHTML = '<div class="explorer-item"><i>📁</i> No files found</div>';
+            const empty = document.createElement('div');
+            empty.className = 'tree-item';
+            empty.style.setProperty('--depth', 0);
+            empty.innerHTML = getFileIcon('folder', true, false) + '<span class="tree-label" style="color:var(--text-secondary)">No files found</span>';
+            explorer.appendChild(empty);
             return;
         }
-        files.forEach(file => {
-            const div = document.createElement('div');
-            div.className = 'explorer-item';
-            const icon = file.includes('.') ? '📄' : '📁';
-            div.innerHTML = `<i>${icon}</i> ${file}`;
-            explorer.appendChild(div);
+        const tree = buildFileTree(files);
+        renderFileTree(tree, explorer, 0);
+    }
+
+    function buildFileTree(paths) {
+        const root = {};
+        paths.forEach(p => {
+            const parts = p.replace(/\\/g, '/').split('/');
+            let node = root;
+            parts.forEach((part, i) => {
+                if (i === parts.length - 1) {
+                    node[part] = null; // file leaf
+                } else {
+                    if (!node[part] || node[part] === null) node[part] = {};
+                    node = node[part];
+                }
+            });
         });
+        return root;
+    }
+
+    function renderFileTree(tree, container, depth) {
+        const entries = Object.entries(tree);
+        const folders = entries.filter(([_, v]) => v !== null).sort((a, b) => a[0].localeCompare(b[0]));
+        const files = entries.filter(([_, v]) => v === null).sort((a, b) => a[0].localeCompare(b[0]));
+
+        [...folders, ...files].forEach(([name, children]) => {
+            const isFolder = children !== null;
+
+            if (isFolder) {
+                const wrapper = document.createElement('div');
+                const item = document.createElement('div');
+                item.className = 'tree-item';
+                item.style.setProperty('--depth', depth);
+                item.innerHTML =
+                    '<span class="tree-chevron"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+                    getFileIcon(name, true, false) +
+                    '<span class="tree-label">' + name + '</span>';
+
+                const childBox = document.createElement('div');
+                childBox.className = 'tree-children';
+
+                item.addEventListener('click', function() {
+                    const open = childBox.classList.toggle('open');
+                    item.querySelector('.tree-chevron').classList.toggle('open', open);
+                    const iconEl = item.querySelector('.file-icon');
+                    const newIcon = document.createElement('span');
+                    newIcon.innerHTML = getFileIcon(name, true, open);
+                    iconEl.replaceWith(newIcon.firstElementChild);
+                });
+
+                wrapper.appendChild(item);
+                wrapper.appendChild(childBox);
+                container.appendChild(wrapper);
+                renderFileTree(children, childBox, depth + 1);
+            } else {
+                const item = document.createElement('div');
+                item.className = 'tree-item';
+                item.style.setProperty('--depth', depth);
+                item.innerHTML =
+                    '<span class="tree-chevron" style="visibility:hidden"><svg width="16" height="16" viewBox="0 0 16 16"></svg></span>' +
+                    getFileIcon(name) +
+                    '<span class="tree-label">' + name + '</span>';
+                container.appendChild(item);
+            }
+        });
+    }
+
+    function getFileIcon(name, isFolder, isOpen) {
+        if (isFolder) {
+            return isOpen
+                ? '<svg class="file-icon" viewBox="0 0 20 20"><path d="M2 5h5l2 2h9v1.5H8.5L5.5 16V5z" fill="#c09553"/><path d="M5.5 8.5h12.5L15 16H2z" fill="#dcb67a"/></svg>'
+                : '<svg class="file-icon" viewBox="0 0 20 20"><path d="M2 5h5l2 2h9v9.5H2z" fill="#dcb67a"/></svg>';
+        }
+        var ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+        var lname = name.toLowerCase();
+        // Special filenames
+        var specials = {
+            'dockerfile': '#384d54', '.gitignore': '#f05033', '.dockerignore': '#384d54',
+            '.env': '#ecd53f', 'makefile': '#6d8086', 'license': '#d4a032', 'readme.md': '#519aba'
+        };
+        var color = specials[lname];
+        if (!color) {
+            var extMap = {
+                py:'#3572A5', pyw:'#3572A5',
+                js:'#f1e05a', mjs:'#f1e05a', cjs:'#f1e05a',
+                ts:'#3178c6', tsx:'#3178c6', jsx:'#61dafb',
+                html:'#e34c26', htm:'#e34c26',
+                css:'#563d7c', scss:'#c6538c', less:'#1d365d', sass:'#c6538c',
+                json:'#a8d080', jsonc:'#a8d080',
+                yaml:'#cb4a32', yml:'#cb4a32', toml:'#9c4121',
+                md:'#519aba', mdx:'#519aba', rst:'#519aba',
+                txt:'#768390', log:'#768390', csv:'#57ab5a',
+                png:'#a371f7', jpg:'#a371f7', jpeg:'#a371f7', gif:'#a371f7',
+                svg:'#ffb13b', ico:'#a371f7', webp:'#a371f7', bmp:'#a371f7',
+                pdf:'#ec1c24', doc:'#2b579a', docx:'#2b579a', xls:'#217346', xlsx:'#217346',
+                zip:'#8b949e', tar:'#8b949e', gz:'#8b949e', rar:'#8b949e',
+                sh:'#89e051', bash:'#89e051', zsh:'#89e051',
+                bat:'#c1f12e', ps1:'#012456', cmd:'#c1f12e',
+                sql:'#e38c00', db:'#e38c00', sqlite3:'#e38c00',
+                xml:'#e34c26', xsl:'#e34c26',
+                c:'#555555', cpp:'#f34b7d', cc:'#f34b7d', h:'#a8b1ff', hpp:'#f34b7d',
+                cs:'#178600',
+                java:'#b07219', go:'#00ADD8', rs:'#dea584', rb:'#701516',
+                php:'#4F5D95', swift:'#f05138', kt:'#A97BFF',
+                r:'#276DC3', lua:'#000080', vue:'#41b883', svelte:'#ff3e00',
+                dart:'#00B4AB', ex:'#6e4a7e', exs:'#6e4a7e', zig:'#ec915c',
+                gitignore:'#f05033', env:'#ecd53f',
+                cfg:'#8b949e', ini:'#8b949e', conf:'#8b949e', lock:'#8b949e'
+            };
+            color = extMap[ext] || '#768390';
+        }
+        return '<svg class="file-icon" viewBox="0 0 20 20">' +
+            '<path d="M5 1.5h7.5L16 5v13H5z" fill="#1c2128" stroke="' + color + '" stroke-width="0.8"/>' +
+            '<path d="M12.5 1.5V5H16" fill="none" stroke="' + color + '" stroke-width="0.8"/>' +
+            '<rect x="7" y="8" width="6" height="1" rx="0.5" fill="' + color + '" opacity="0.6"/>' +
+            '<rect x="7" y="10.5" width="4.5" height="1" rx="0.5" fill="' + color + '" opacity="0.35"/>' +
+            '<rect x="7" y="13" width="5.5" height="1" rx="0.5" fill="' + color + '" opacity="0.2"/>' +
+            '</svg>';
     }
 
     async function fetchModels() {
