@@ -462,11 +462,16 @@ class LMStudioRAG:
             response = self.client.chat.completions.create(
                 model=self.router.router_model,
                 messages=[{"role": "user", "content": design_prompt}],
-                response_format={"type": "json_object"}, # High reliability if supported
                 temperature=0.2
             )
             import json
-            skill_design = json.loads(response.choices[0].message.content)
+            import re as _re
+            raw = response.choices[0].message.content
+            # Extract JSON from response (model may wrap it in markdown fences)
+            json_match = _re.search(r'\{[\s\S]*\}', raw)
+            if not json_match:
+                return {"error": "Model did not return valid JSON in skill design."}
+            skill_design = json.loads(json_match.group())
             
             # 2. Learning/Test Phase
             test_query = skill_design.get("test_query", "Test")
