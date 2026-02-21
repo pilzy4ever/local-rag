@@ -765,6 +765,39 @@
             font-family: var(--font-mono);
         }
         .context-info svg { color: var(--accent-cyan); }
+
+        /* ========= Modal ========= */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal-content {
+            background: var(--bg-block);
+            border: 1px solid var(--border-glow);
+            border-radius: 16px;
+            padding: 1.5rem;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 0 40px rgba(0, 240, 255, 0.2);
+        }
+        .modal-content h3 {
+            font-family: var(--font-display);
+            font-size: 1.2rem;
+            background: var(--holographic);
+            background-size: 300% 300%;
+            animation: holographicShift 6s ease-in-out infinite;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 1rem;
+        }
     </style>
 </head>
 <body>
@@ -805,6 +838,17 @@
     <div class="context-info">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v3l2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         Sources: <span id="source-count" style="color: var(--accent-cyan); font-weight:600;">0</span>
+    </div>
+    <div class="context-info" id="workspace-display" style="flex-direction: column; align-items: flex-start; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 6px; width: 100%;">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 4h4l2 2h6v7H2z" stroke="currentColor" stroke-width="1.2"/></svg>
+            Workspace:
+        </div>
+        <div id="workspace-path" style="font-size: 0.7rem; color: var(--text-secondary); word-break: break-all; padding-left: 18px;">Not set</div>
+        <div style="display: flex; gap: 4px; padding-left: 18px; margin-top: 4px;">
+            <button onclick="showWorkspaceSelector()" style="background: var(--bg-block); border: 1px solid var(--border); color: var(--text-secondary); padding: 3px 8px; font-size: 0.65rem; border-radius: 6px; cursor: pointer; font-family: var(--font-mono); transition: all 0.2s;" onmouseover="this.style.borderColor='var(--accent-cyan)'; this.style.color='var(--accent-cyan)'" onmouseout="this.style.borderColor='var(--border)'; this.style.color='var(--text-secondary)'">Set</button>
+            <button onclick="clearWorkspace()" id="clear-workspace-btn" style="background: var(--bg-block); border: 1px solid var(--border); color: var(--text-secondary); padding: 3px 8px; font-size: 0.65rem; border-radius: 6px; cursor: pointer; font-family: var(--font-mono); transition: all 0.2s; display: none;" onmouseover="this.style.borderColor='var(--error)'; this.style.color='var(--error)'" onmouseout="this.style.borderColor='var(--border)'; this.style.color='var(--text-secondary)'">Clear</button>
+        </div>
     </div>
 </div>
 
@@ -927,6 +971,21 @@
     </div>
 </div>
 
+<!-- Workspace Selector Modal -->
+<div id="workspace-modal" class="modal-overlay" onclick="if(event.target === this) closeWorkspaceModal()">
+    <div class="modal-content">
+        <h3>Set Workspace Directory</h3>
+        <div class="field">
+            <label>Directory Path</label>
+            <input type="text" id="workspace-input" placeholder="C:\path\to\workspace">
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 1rem;">
+            <button class="btn" onclick="setWorkspace()">Set Workspace</button>
+            <button onclick="closeWorkspaceModal()" style="background: var(--bg-dark); border: 1px solid var(--border); color: var(--text-secondary); padding: 0.6rem 1.5rem; border-radius: 25px; cursor: pointer; font-size: 0.85rem; font-family: var(--font-mono); transition: all 0.2s;" onmouseover="this.style.borderColor='var(--accent-cyan)'; this.style.color='var(--accent-cyan)'" onmouseout="this.style.borderColor='var(--border)'; this.style.color='var(--text-secondary)'">Cancel</button>
+        </div>
+    </div>
+</div>
+
 <script>
     let activeSkill = null;
 
@@ -935,6 +994,7 @@
         fetchFiles();
         fetchSkills();
         fetchSources();
+        fetchWorkspace();
     });
 
     function switchView(view) {
@@ -1310,6 +1370,82 @@
             btn.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><path d="M4 8l3 3 5-6" stroke="var(--success)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
             setTimeout(() => btn.innerHTML = origHtml, 1500);
         });
+    }
+
+    async function fetchWorkspace() {
+        try {
+            const res = await fetch('/api/workspace');
+            const workspace = await res.json();
+            updateWorkspaceDisplay(workspace);
+        } catch (e) {
+            console.error('Error fetching workspace:', e);
+        }
+    }
+
+    function updateWorkspaceDisplay(workspace) {
+        const pathEl = document.getElementById('workspace-path');
+        const clearBtn = document.getElementById('clear-workspace-btn');
+        
+        if (workspace && workspace.active && workspace.path) {
+            pathEl.textContent = workspace.path;
+            pathEl.style.color = 'var(--accent-cyan)';
+            clearBtn.style.display = 'inline-block';
+        } else {
+            pathEl.textContent = 'Not set';
+            pathEl.style.color = 'var(--text-secondary)';
+            clearBtn.style.display = 'none';
+        }
+    }
+
+    function showWorkspaceSelector() {
+        document.getElementById('workspace-modal').classList.add('active');
+        document.getElementById('workspace-input').focus();
+    }
+
+    function closeWorkspaceModal() {
+        document.getElementById('workspace-modal').classList.remove('active');
+        document.getElementById('workspace-input').value = '';
+    }
+
+    async function setWorkspace() {
+        const path = document.getElementById('workspace-input').value.trim();
+        if (!path) {
+            alert('Please enter a directory path');
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/workspace', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ path: path })
+            });
+            
+            if (!res.ok) {
+                const error = await res.json();
+                alert('Error: ' + (error.detail || 'Failed to set workspace'));
+                return;
+            }
+            
+            const data = await res.json();
+            closeWorkspaceModal();
+            fetchWorkspace();
+            appendBlock('system', `Workspace directory set to: <b>${path}</b>`);
+        } catch (e) {
+            alert('Error setting workspace: ' + e.message);
+        }
+    }
+
+    async function clearWorkspace() {
+        if (!confirm('Clear the workspace directory?')) return;
+        
+        try {
+            await fetch('/api/workspace', { method: 'DELETE' });
+            fetchWorkspace();
+            appendBlock('system', 'Workspace directory cleared.');
+        } catch (e) {
+            alert('Error clearing workspace: ' + e.message);
+        }
     }
 
 </script>

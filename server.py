@@ -41,6 +41,9 @@ class Skill(BaseModel):
     preferred_model: Optional[str] = None
     temperature: Optional[float] = None
 
+class WorkspaceRequest(BaseModel):
+    path: str
+
 # Routes
 
 @app.get("/api/sources")
@@ -210,6 +213,41 @@ def get_models():
         "chat": rag.config["models"]["chat"],
         "experts": rag.config["models"].get("experts", {})
     }
+
+@app.get("/api/workspace")
+def get_workspace():
+    """Get the current workspace directory."""
+    workspace = rag.config.get("workspace", {"path": "", "active": False})
+    return workspace
+
+@app.post("/api/workspace")
+def set_workspace(request: WorkspaceRequest):
+    """Set the workspace directory for focused context."""
+    if not os.path.exists(request.path):
+        raise HTTPException(status_code=404, detail="Directory not found")
+    
+    if not os.path.isdir(request.path):
+        raise HTTPException(status_code=400, detail="Path must be a directory")
+    
+    rag.config["workspace"] = {
+        "path": request.path,
+        "active": True
+    }
+    
+    with open("config.yaml", "w", encoding="utf-8") as f:
+        yaml.dump(rag.config, f, sort_keys=False)
+    
+    return {"status": "Workspace directory set", "path": request.path}
+
+@app.delete("/api/workspace")
+def clear_workspace():
+    """Clear the workspace directory."""
+    rag.config["workspace"] = {"path": "", "active": False}
+    
+    with open("config.yaml", "w", encoding="utf-8") as f:
+        yaml.dump(rag.config, f, sort_keys=False)
+    
+    return {"status": "Workspace cleared"}
 
 # Serve Frontend
 # Ensure web_ui directory exists, else create it
