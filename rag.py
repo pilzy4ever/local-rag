@@ -303,18 +303,26 @@ class LMStudioRAG:
 
     # ── Retrieval ────────────────────────────────────────────────────
 
-    def _retrieve(self, query: str) -> list[dict]:
+    def _retrieve(self, query: str, source_filter: Optional[str] = None) -> list[dict]:
         """
         Retrieve the most relevant chunks for a query.
         Embeds the query using the EMBEDDING model, then searches ChromaDB.
+        If source_filter is provided, only chunks from that source directory are returned.
         """
         query_embedding = self._embed([query])[0]
 
-        results = self.collection.query(
+        query_kwargs = dict(
             query_embeddings=[query_embedding],
             n_results=self.top_k,
             include=["documents", "metadatas", "distances"],
         )
+
+        if source_filter:
+            # Filter chunks whose 'source' metadata starts with the given directory path
+            normalised = source_filter.replace("\\", "/")
+            query_kwargs["where"] = {"source": {"$contains": normalised}}
+
+        results = self.collection.query(**query_kwargs)
 
         chunks = []
         if results["documents"] and results["documents"][0]:
@@ -334,7 +342,7 @@ class LMStudioRAG:
 
     # ── Generation ───────────────────────────────────────────────────
 
-    def query(self, question: str, show_sources: bool = True, model_override: str = None) -> dict:
+    def query(self, question: str, show_sources: bool = True, model_override: str = None, source_filter: str = None) -> dict:
         """
         Full RAG pipeline:
           1. Router determines best model (if enabled)
@@ -358,8 +366,11 @@ class LMStudioRAG:
                 selected_model = self.chat_model
 
         # Step 1 & 2: Retrieve relevant context
-        print(f"  Retrieving context via [{self.embedding_model}]...")
-        chunks = self._retrieve(question)
+        if source_filter:
+            print(f"  Retrieving context via [{self.embedding_model}] (filtered to: {source_filter})...")
+        else:
+            print(f"  Retrieving context via [{self.embedding_model}]...")
+        chunks = self._retrieve(question, source_filter=source_filter)
 
         if not chunks:
             return {"answer": "No relevant context found for your question.", "sources": [], "model_used": selected_model}

@@ -846,9 +846,12 @@
                     <textarea id="user-input" placeholder="Ask about your files..." rows="1" onkeydown="handleKey(event)"></textarea>
                 </div>
                 <div class="input-footer">
-                    <div style="display:flex;align-items:center;gap:8px;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         <select id="expert-select" class="expert-selector">
                             <option value="">&#10022; AI Auto-Route</option>
+                        </select>
+                        <select id="directory-select" class="expert-selector" title="Target directory">
+                            <option value="">&#128193; All Sources</option>
                         </select>
                         <span id="active-skill-indicator"></span>
                     </div>
@@ -1133,6 +1136,16 @@
             div.innerHTML = `<b>${s.name}</b><br><small style="color:var(--text-secondary)">${s.path}</small>`;
             list.appendChild(div);
         });
+
+        // Populate directory selector in chat input
+        const dirSelect = document.getElementById('directory-select');
+        while (dirSelect.options.length > 1) dirSelect.remove(1);
+        sources.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.path;
+            opt.textContent = '\uD83D\uDCC2 ' + (s.name || s.path.split(/[\\/]/).pop());
+            dirSelect.appendChild(opt);
+        });
     }
 
     async function fetchSkills() {
@@ -1253,7 +1266,8 @@
                 body: JSON.stringify({
                     message: text,
                     model: document.getElementById('expert-select').value || null,
-                    skill_name: activeSkill
+                    skill_name: activeSkill,
+                    target_directory: document.getElementById('directory-select').value || null
                 })
             });
             const data = await res.json();
