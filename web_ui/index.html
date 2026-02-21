@@ -98,6 +98,16 @@
             cursor: pointer;
             color: var(--text-secondary);
             border-bottom: 2px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: color 0.15s, background 0.15s;
+        }
+        .nav-tab svg { width: 14px; height: 14px; }
+
+        .nav-tab:hover {
+            color: var(--text-primary);
+            background: rgba(255,255,255,0.02);
         }
 
         .nav-tab.active {
@@ -137,6 +147,11 @@
 
         .warp-block:hover { border-color: var(--text-secondary); }
 
+        /* Role-based block accents */
+        .warp-block[data-role="user"] { border-left: 3px solid var(--accent); }
+        .warp-block[data-role="ai"] { border-left: 3px solid var(--success); }
+        .warp-block[data-role="system"] { border-left: 3px solid var(--text-secondary); }
+
         .block-header {
             padding: 0.5rem 1rem;
             background-color: rgba(255,255,255,0.03);
@@ -148,6 +163,30 @@
             font-family: var(--font-mono);
             color: var(--text-secondary);
         }
+
+        .block-header .role-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .block-header .role-badge svg { width: 14px; height: 14px; flex-shrink: 0; }
+        .warp-block[data-role="user"] .block-header .role-badge svg { color: var(--accent); }
+        .warp-block[data-role="ai"] .block-header .role-badge svg { color: var(--success); }
+        .warp-block[data-role="system"] .block-header .role-badge svg { color: var(--text-secondary); }
+
+        .block-header .block-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .copy-btn {
+            background: none; border: none; color: var(--text-secondary); cursor: pointer;
+            padding: 2px; border-radius: 3px; display: inline-flex; align-items: center;
+            opacity: 0; transition: opacity 0.15s;
+        }
+        .copy-btn svg { width: 14px; height: 14px; }
+        .copy-btn:hover { color: var(--accent); background: rgba(255,255,255,0.05); }
+        .warp-block:hover .copy-btn { opacity: 1; }
 
         .block-content {
             padding: 1rem;
@@ -166,16 +205,20 @@
         }
 
         .source-tag {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
             margin-top: 0.5rem;
             margin-right: 0.5rem;
-            padding: 2px 6px;
-            background: rgba(83, 155, 245, 0.1);
+            padding: 3px 8px;
+            background: rgba(83, 155, 245, 0.08);
             color: var(--accent);
-            border: 1px solid rgba(83, 155, 245, 0.2);
-            border-radius: 4px;
+            border: 1px solid rgba(83, 155, 245, 0.15);
+            border-radius: 12px;
             font-size: 0.7rem;
+            font-family: var(--font-mono);
         }
+        .source-tag svg { width: 12px; height: 12px; flex-shrink: 0; }
 
         /* Input Area - Warp Style */
         .input-area {
@@ -195,9 +238,7 @@
             box-shadow: 0 4px 12px rgba(0,0,0,0.3);
         }
 
-        .warp-input-container:focus-within {
-            border-color: var(--accent);
-        }
+        /* border-color handled by focus glow rule below */
 
         .prompt-line {
             display: flex;
@@ -304,14 +345,54 @@
             color: var(--text-secondary);
         }
         .tree-chevron.open { transform: rotate(90deg); }
-        .tree-children { display: none; overflow: hidden; }
-        .tree-children.open { display: block; }
+        .tree-children {
+            overflow: hidden;
+            max-height: 0;
+            transition: max-height 0.25s ease;
+        }
+        .tree-children.open {
+            max-height: 5000px;
+            transition: max-height 0.4s ease-in;
+        }
         .file-icon { width: 16px; height: 16px; flex-shrink: 0; }
         .tree-label {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+
+        /* Source root in tree */
+        .tree-root {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-secondary);
+            font-weight: 600;
+            cursor: pointer;
+            user-select: none;
+        }
+        .tree-root:hover { color: var(--text-primary); }
+        .tree-root svg { width: 14px; height: 14px; color: var(--accent); flex-shrink: 0; }
+
+        /* Active skill indicator */
+        .active-skill-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            background: rgba(87, 171, 90, 0.12);
+            color: var(--success);
+            border: 1px solid rgba(87, 171, 90, 0.2);
+            border-radius: 12px;
+            font-size: 0.7rem;
+            font-family: var(--font-mono);
+            cursor: pointer;
+        }
+        .active-skill-badge:hover { background: rgba(87, 171, 90, 0.2); }
 
         /* Custom Scrollbars */
         .explorer-section::-webkit-scrollbar,
@@ -336,38 +417,77 @@
             background: rgba(139, 148, 158, 0.5);
         }
 
+        /* Warp block entrance animation */
+        @keyframes blockSlideIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .warp-block { animation: blockSlideIn 0.2s ease-out; }
+
+        /* Focus glow on input */
+        .warp-input-container:focus-within {
+            box-shadow: 0 0 0 1px var(--accent), 0 4px 16px rgba(83, 155, 245, 0.15);
+        }
+
+        /* Spinner for typing indicator */
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
     </style>
 </head>
 <body>
 
 <div class="sidebar">
-    <div class="sidebar-header">
-        <span>Files</span>
-        <button onclick="fetchFiles()" title="Refresh" style="background:none; border:none; color:inherit; cursor:pointer;">↻</button>
+    <div class="sidebar-header" style="gap:6px;">
+        <span style="display:inline-flex;align-items:center;gap:6px;">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="14" height="14" rx="3" stroke="var(--accent)" stroke-width="1.5"/><path d="M5 5h6M5 8h4M5 11h5" stroke="var(--accent)" stroke-width="1.2" stroke-linecap="round"/></svg>
+            Explorer
+        </span>
+        <button onclick="fetchFiles()" title="Refresh files" style="background:none; border:none; color:var(--text-secondary); cursor:pointer; padding:2px; border-radius:3px; display:inline-flex;" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--text-secondary)'">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M14 8A6 6 0 1 1 8 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 2V5h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
     </div>
     <div class="explorer-section" id="file-explorer">
         <!-- Files populated here -->
-        <div class="explorer-item"><i>📁</i> No files loaded</div>
+        <div class="tree-item" style="--depth:0"><span class="tree-label" style="color:var(--text-secondary)">No files loaded</span></div>
     </div>
     
     <div class="sidebar-header">Context</div>
-    <div style="padding: 1rem; font-size: 0.8rem; color: var(--text-secondary);">
-        Active Sources: <span id="source-count" style="color: var(--accent)">0</span>
+    <div style="padding: 0.75rem 1rem; font-size: 0.8rem; color: var(--text-secondary); display:flex; align-items:center; gap:6px;">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="var(--accent)" stroke-width="1.5"/><path d="M8 5v3l2 2" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/></svg>
+        Sources: <span id="source-count" style="color: var(--accent); font-weight:600;">0</span>
     </div>
 </div>
 
 <div class="main">
     <div class="nav-tabs">
-        <div class="nav-tab active" onclick="switchView('chat')">Chat</div>
-        <div class="nav-tab" onclick="switchView('skills')">Skills</div>
-        <div class="nav-tab" onclick="switchView('sources')">Sources</div>
+        <div class="nav-tab active" onclick="switchView('chat')">
+            <svg viewBox="0 0 16 16" fill="none"><path d="M2 3h12v8H6l-3 2v-2H2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+            Chat
+        </div>
+        <div class="nav-tab" onclick="switchView('skills')">
+            <svg viewBox="0 0 16 16" fill="none"><path d="M8 2l1.5 3 3.5.5-2.5 2.5.5 3.5L8 10l-3 1.5.5-3.5L3 5.5 6.5 5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+            Skills
+        </div>
+        <div class="nav-tab" onclick="switchView('sources')">
+            <svg viewBox="0 0 16 16" fill="none"><ellipse cx="8" cy="4" rx="5" ry="2" stroke="currentColor" stroke-width="1.2"/><path d="M3 4v4c0 1.1 2.2 2 5 2s5-.9 5-2V4" stroke="currentColor" stroke-width="1.2"/><path d="M3 8v4c0 1.1 2.2 2 5 2s5-.9 5-2V8" stroke="currentColor" stroke-width="1.2"/></svg>
+            Sources
+        </div>
     </div>
 
     <!-- Chat View -->
     <div id="view-chat" class="view-content active" style="padding: 0; display: flex; flex-direction: column; height: 100%;">
         <div class="chat-history" id="chat-history">
-            <div class="warp-block">
-                <div class="block-header"><span>system</span><span>just now</span></div>
+            <div class="warp-block" data-role="system">
+                <div class="block-header">
+                    <span class="role-badge">
+                        <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v3M8 10v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        system
+                    </span>
+                    <span>just now</span>
+                </div>
                 <div class="block-content">Warp RAG Session Started. Ingest files in the <b>Sources</b> tab to populate the file explorer.</div>
             </div>
         </div>
@@ -379,11 +499,19 @@
                     <textarea id="user-input" placeholder="Ask about your files..." rows="1" onkeydown="handleKey(event)"></textarea>
                 </div>
                 <div class="input-footer">
-                    <select id="expert-select" class="expert-selector">
-                        <option value="">✨ AI Auto-Route</option>
-                    </select>
-                    <span id="typing-status" class="typing" style="display:none">Assistant is thinking...</span>
-                    <div style="font-size: 0.7rem; color: var(--text-secondary);">⏎ to send</div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <select id="expert-select" class="expert-selector">
+                            <option value="">✨ AI Auto-Route</option>
+                        </select>
+                        <span id="active-skill-indicator"></span>
+                    </div>
+                    <span id="typing-status" class="typing" style="display:none">
+                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="animation: spin 1s linear infinite; vertical-align:middle; margin-right:4px;"><circle cx="8" cy="8" r="6" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="28" stroke-dashoffset="8"/></svg>
+                        thinking...
+                    </span>
+                    <div style="font-size: 0.7rem; color: var(--text-secondary); display:flex; align-items:center; gap:4px;">
+                        <kbd style="background:var(--bg-sidebar);padding:1px 4px;border-radius:3px;border:1px solid var(--border);font-size:0.65rem;">⏎</kbd> send
+                    </div>
                 </div>
             </div>
         </div>
@@ -449,7 +577,10 @@
         document.querySelectorAll('.view-content').forEach(v => v.classList.remove('active'));
         document.getElementById('view-' + view).classList.add('active');
         document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-        if (event) event.target.classList.add('active');
+        if (event) {
+            const tab = event.target.closest('.nav-tab');
+            if (tab) tab.classList.add('active');
+        }
         
         if (view === 'chat') {
              document.getElementById('view-chat').style.display = 'flex';
@@ -461,18 +592,42 @@
     async function fetchFiles() {
         const res = await fetch('/api/files');
         const files = await res.json();
+        // Also fetch sources to show root labels
+        let sources = [];
+        try { const sr = await fetch('/api/sources'); sources = await sr.json(); } catch(e) {}
+
         const explorer = document.getElementById('file-explorer');
         explorer.innerHTML = '';
         if (files.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'tree-item';
             empty.style.setProperty('--depth', 0);
-            empty.innerHTML = getFileIcon('folder', true, false) + '<span class="tree-label" style="color:var(--text-secondary)">No files found</span>';
+            empty.innerHTML = getFileIcon('folder', true, false) + '<span class="tree-label" style="color:var(--text-secondary)">No files loaded</span>';
             explorer.appendChild(empty);
             return;
         }
-        const tree = buildFileTree(files);
-        renderFileTree(tree, explorer, 0);
+
+        // Show source roots as collapsible sections
+        if (sources.length > 0) {
+            sources.forEach(src => {
+                const label = src.name || src.path.split(/[\\/]/).pop();
+                const rootEl = document.createElement('div');
+                rootEl.className = 'tree-root';
+                rootEl.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><path d="M2 4h4l2 2h6v7H2z" fill="currentColor" opacity="0.3"/><path d="M2 4h4l2 2h6v7H2z" stroke="currentColor" stroke-width="1.2"/></svg>' + label;
+                const treeBox = document.createElement('div');
+                treeBox.className = 'tree-children open';
+                rootEl.addEventListener('click', () => {
+                    treeBox.classList.toggle('open');
+                });
+                explorer.appendChild(rootEl);
+                explorer.appendChild(treeBox);
+                const tree = buildFileTree(files);
+                renderFileTree(tree, treeBox, 0);
+            });
+        } else {
+            const tree = buildFileTree(files);
+            renderFileTree(tree, explorer, 0);
+        }
     }
 
     function buildFileTree(paths) {
@@ -636,8 +791,24 @@
 
     function activateSkill(name) {
         activeSkill = name;
+        updateSkillIndicator();
         switchView('chat');
         appendBlock('system', `Persona <b>${name}</b> is now active.`);
+    }
+
+    function updateSkillIndicator() {
+        const el = document.getElementById('active-skill-indicator');
+        if (activeSkill) {
+            el.innerHTML = '<span class="active-skill-badge" onclick="clearSkill()" title="Click to deactivate"><svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M8 2l1.5 3 3.5.5-2.5 2.5.5 3.5L8 10l-3 1.5.5-3.5L3 5.5 6.5 5z" fill="currentColor"/></svg>' + activeSkill + '</span>';
+        } else {
+            el.innerHTML = '';
+        }
+    }
+
+    function clearSkill() {
+        activeSkill = null;
+        updateSkillIndicator();
+        appendBlock('system', 'Skill deactivated. Using default settings.');
     }
 
     async function buildAiSkill() {
@@ -734,25 +905,51 @@
         }
     }
 
+    function getRoleIcon(role) {
+        switch(role) {
+            case 'user':
+                return '<svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="3" stroke="currentColor" stroke-width="1.3"/><path d="M2 14c0-3.3 2.7-5 6-5s6 1.7 6 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+            case 'ai':
+                return '<svg viewBox="0 0 16 16" fill="none"><path d="M8 2l1.5 3 3.5.5-2.5 2.5.5 3.5L8 10l-3 1.5.5-3.5L3 5.5 6.5 5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+            default:
+                return '<svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/><path d="M8 5v3M8 10v.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+        }
+    }
+
     function appendBlock(role, text, sources = [], model = '') {
         const history = document.getElementById('chat-history');
         const block = document.createElement('div');
         block.className = 'warp-block';
+        block.setAttribute('data-role', role);
         
         const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-        const sourceHtml = sources.map(s => `<span class="source-tag">📄 ${s}</span>`).join('');
-        const modelInfo = model ? ` • ${model}` : '';
+        const sourceIcon = '<svg viewBox="0 0 16 16" fill="none"><path d="M4 1h6l3 3v10H4z" stroke="currentColor" stroke-width="1.1"/><path d="M10 1v3h3" stroke="currentColor" stroke-width="1.1"/></svg>';
+        const sourceHtml = sources.map(s => `<span class="source-tag">${sourceIcon} ${s}</span>`).join('');
+        const modelInfo = model ? ` <span style="opacity:0.7">&middot; ${model}</span>` : '';
+        const copyBtn = (role === 'ai' || role === 'user')
+            ? `<button class="copy-btn" onclick="copyBlock(this)" title="Copy"><svg viewBox="0 0 16 16" fill="none"><rect x="5" y="5" width="8" height="8" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M3 11V3h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>`
+            : '';
 
         block.innerHTML = `
             <div class="block-header">
-                <span>${role}${modelInfo}</span>
-                <span>${time}</span>
+                <span class="role-badge">${getRoleIcon(role)} ${role}${modelInfo}</span>
+                <span class="block-actions">${copyBtn}<span>${time}</span></span>
             </div>
-            <div class="block-content">${text}<br>${sourceHtml}</div>
+            <div class="block-content">${text}${sourceHtml ? '<br>' + sourceHtml : ''}</div>
         `;
         
         history.appendChild(block);
         history.scrollTop = history.scrollHeight;
+    }
+
+    function copyBlock(btn) {
+        const content = btn.closest('.warp-block').querySelector('.block-content');
+        const text = content.innerText || content.textContent;
+        navigator.clipboard.writeText(text).then(() => {
+            const origHtml = btn.innerHTML;
+            btn.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><path d="M4 8l3 3 5-6" stroke="var(--success)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            setTimeout(() => btn.innerHTML = origHtml, 1500);
+        });
     }
 
 </script>
