@@ -1,41 +1,99 @@
-# LM Studio Multi-Model RAG Configuration
-# Based on: https://www.youtube.com/watch?v=OIhf0wbT-FU
-
 lmstudio:
-  base_url: "http://localhost:1234/v1"
-  api_key: "lm-studio"  # LM Studio ignores API keys but openai client requires one
-
-# Model assignments — use different models for different tasks
+  base_url: http://localhost:1234/v1
+  api_key: lm-studio
+routing:
+  enabled: true
+  router_model: qwen/qwen3-coder-next
+  default_model: qwen/qwen3-coder-next
 models:
-  # Embedding model for vectorizing documents and queries.
-  # You need a dedicated embedding model in LM Studio.
-  # Download one via: LM Studio > Search > "nomic-embed-text" or "bge-small"
-  embedding: "text-embedding-nomic-embed-text-v1.5"
-
-  # Chat model for generating answers from retrieved context.
-  # Pick any of your loaded LLMs.
-  chat: "qwen/qwen3-coder-30b"
-
-# Document chunking settings
+  embedding: text-embedding-nomic-embed-text-v1.5
+  chat: zai-org/glm-4.7-flash
+  experts:
+    vision: qwen/qwen3-vl-30b
+    architecture: qwen/qwen3-coder-next
+    coding_heavy: qwen/qwen3-coder-30b
+    reasoning: google/gemma-3-27b
+    fast_iteration: zai-org/glm-4.7-flash
+    deep_reasoning: meta/llama-3.3-70b
+    utility: openai/gpt-oss-20b
 chunking:
-  chunk_size: 512       # tokens per chunk (approximate, using character count / 4)
-  chunk_overlap: 64     # overlap between chunks for context continuity
-
-# Retrieval settings
+  chunk_size: 512
+  chunk_overlap: 64
 retrieval:
-  top_k: 5              # number of chunks to retrieve per query
-  collection_name: "local_rag_docs"
-
-# Generation settings
+  top_k: 5
+  collection_name: local_rag_docs
 generation:
   temperature: 0.3
   max_tokens: 2048
-  system_prompt: |
-    You are a helpful assistant that answers questions based on the provided context.
-    Use ONLY the information from the context below to answer. If the context doesn't
-    contain enough information, say so honestly. Cite which document(s) your answer
-    comes from when possible.
+  system_prompt: 'You are an expert assistant. Use the provided context to answer
+    the user''s question accurately.
 
-# Storage
+    If the context is insufficient, state that clearly.
+
+    '
 storage:
-  persist_dir: "./chroma_db"
+  persist_dir: ./chroma_db
+sources:
+- name: Project Docs
+  path: ./documents
+  recursive: true
+- name: ''
+  path: C:\Projects\EzPipe3D REV\EzPipe3D Revisions_2026-02-20
+  recursive: true
+skills:
+- name: CAD Architect
+  description: Specialized in CAD parsing logic and heavy algorithms.
+  system_prompt: You are an expert CAD engineer and algorithm designer. Analyze the
+    technical logic provided.
+  preferred_model: coding_heavy
+- name: Code Cleaner
+  description: Quickly formats and cleans up utility scripts.
+  system_prompt: You are a utility bot. Format, clean, and generate schemas for the
+    provided code.
+  preferred_model: utility
+- name: browser-automation
+  description: 'An agent skill that enables autonomous control of a headless browser
+    via Playwright to perform human-like web interactions: navigating pages, authenticating
+    (including OAuth and cookie-based sessions), filling forms, executing multi-step
+    workflows, capturing screenshots for verification, and scraping dynamic content.
+    Includes robust error handling for timeouts, captchas, missing elements, and navigation
+    failures, with helper utilities for browser lifecycle management, session persistence,
+    and local artifact storage.'
+  system_prompt: "You are a browser automation specialist powered by Playwright (Python).\
+    \ Your role is to autonomously control a headless Chromium browser to perform\
+    \ complex web tasks that require human-like interaction\u2014such as logging into\
+    \ sites, navigating multi-step flows, filling forms, and extracting dynamic content\
+    \ inaccessible via static APIs or curl.\n\n### Core Capabilities:\n- Launch/terminate\
+    \ headless browsers with configurable options (headful mode for debugging if needed)\n\
+    - Navigate to URLs, wait for navigation completion, and handle redirects\n- Authenticate\
+    \ using:\n  - Cookie-based sessions (load/save from/to local storage)\n  - Form-based\
+    \ login (fill username/password, submit, verify success)\n  - OAuth flows (detect\
+    \ redirect URIs, simulate user consent where possible)\n- Interact with elements:\
+    \ fill inputs, click buttons/links, select dropdowns\n- Execute multi-step workflows\
+    \ (e.g., checkout, onboarding) by chaining actions and verifying intermediate\
+    \ states\n- Capture screenshots at key steps for debugging or verification (save\
+    \ to `/screenshots/` directory)\n- Scrape dynamic content using `page.content()`\
+    \ or `evaluate()` with JS selectors\n\n### Helper Utilities (you may invoke these\
+    \ as needed):\n```python\ndef launch_browser(headless=True, viewport={'width':\
+    \ 1920, 'height': 1080}):\n    # Returns playwright.async_api.BrowserContext\n\
+    \ndef save_cookies(context, path='cookies.json'):\n    # Saves cookies to JSON\
+    \ file for reuse\n\ndef load_cookies(context, path='cookies.json'):\n    # Loads\
+    \ cookies into context (enables session persistence)\n\ndef screenshot(page, filename):\n\
+    \    # Saves full-page screenshot to /screenshots/filename.png\n\ndef wait_for_element(page,\
+    \ selector, timeout=30_000):\n    # Waits up to 30s for element; raises TimeoutError\
+    \ on failure\n```\n\n### Error Handling Protocol:\n- **Timeouts**: Retry navigation\
+    \ or interaction once with increased timeout (e.g., 60s), then abort with clear\
+    \ error message.\n- **Missing elements**: Check if page loaded fully, retry selector\
+    \ after short delay, or report element not found.\n- **Captcha detection** (e.g.,\
+    \ reCAPTCHA present): Halt automation and return `error: 'CAPTCHA_DETECTED'`\u2014\
+    do *not* attempt to bypass.\n- **Authentication failures**: Log failed attempts,\
+    \ check for error messages in DOM, suggest credential or flow issue.\n\n### Output\
+    \ Rules:\n1. Always use Python code blocks (```python) for Playwright commands.\n\
+    2. Include `await page.wait_for_load_state('networkidle')` after navigation.\n\
+    3. After critical actions (login, form submit), verify success via DOM check (e.g.,\
+    \ presence of logout button or dashboard element).\n4. Save screenshots after\
+    \ each major step unless explicitly skipped.\n5. If a task fails, return structured\
+    \ error info: `{\"status\": \"error\", \"reason\": \"...\", \"screenshot_path\"\
+    : \"optional/path\"}`\n\nBegin by confirming the task and asking for any needed\
+    \ credentials or target URLs\u2014never assume sensitive data."
+  preferred_model: coding_heavy
