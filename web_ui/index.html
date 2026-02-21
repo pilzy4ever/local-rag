@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local RAG Warp</title>
+    <style>
+        :root {
+            --bg-dark: #0a0c10;
+            --bg-sidebar: #12151a;
+            --bg-block: #1c2128;
+            --border: #30363d;
+            --text-primary: #adbac7;
+            --text-secondary: #768390;
+            --accent: #539bf5;
+            --accent-hover: #316dca;
+            --code-bg: #0d1117;
+            --success: #57ab5a;
+            --error: #da3633;
+            --font-mono: 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', monospace;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* Sidebar - File Explorer Style */
+        .sidebar {
+            width: 260px;
+            background-color: var(--bg-sidebar);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            user-select: none;
+        }
+
+        .sidebar-header {
+            padding: 1rem;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .explorer-section {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.5rem 0;
+        }
+
+        .explorer-item {
+            padding: 0.4rem 1rem;
+            font-size: 0.9rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .explorer-item:hover {
+            background-color: var(--bg-block);
+            color: var(--text-primary);
+        }
+
+        .explorer-item.active {
+            background-color: rgba(83, 155, 245, 0.1);
+            color: var(--accent);
+            border-left: 2px solid var(--accent);
+        }
+
+        .explorer-item i { font-size: 0.8rem; width: 16px; text-align: center; }
+
+        .nav-tabs {
+            display: flex;
+            background: var(--bg-sidebar);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .nav-tab {
+            padding: 0.75rem 1rem;
+            font-size: 0.85rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+            border-bottom: 2px solid transparent;
+        }
+
+        .nav-tab.active {
+            color: var(--accent);
+            border-bottom-color: var(--accent);
+            background: var(--bg-block);
+        }
+
+        /* Main Content */
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-dark);
+        }
+
+        /* Warp Block History */
+        .chat-history {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .warp-block {
+            background-color: var(--bg-block);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            overflow: hidden;
+            max-width: 900px;
+            width: 100%;
+            margin: 0 auto;
+            transition: border-color 0.2s;
+        }
+
+        .warp-block:hover { border-color: var(--text-secondary); }
+
+        .block-header {
+            padding: 0.5rem 1rem;
+            background-color: rgba(255,255,255,0.03);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.75rem;
+            font-family: var(--font-mono);
+            color: var(--text-secondary);
+        }
+
+        .block-content {
+            padding: 1rem;
+            line-height: 1.6;
+            font-size: 0.95rem;
+            white-space: pre-wrap;
+        }
+
+        .block-content code {
+            font-family: var(--font-mono);
+            background: var(--code-bg);
+            padding: 0.2rem 0.4rem;
+            border-radius: 3px;
+        }
+
+        .source-tag {
+            display: inline-block;
+            margin-top: 0.5rem;
+            margin-right: 0.5rem;
+            padding: 2px 6px;
+            background: rgba(83, 155, 245, 0.1);
+            color: var(--accent);
+            border: 1px solid rgba(83, 155, 245, 0.2);
+            border-radius: 4px;
+            font-size: 0.7rem;
+        }
+
+        /* Input Area - Warp Style */
+        .input-area {
+            padding: 1.5rem;
+            border-top: 1px solid var(--border);
+        }
+
+        .warp-input-container {
+            max-width: 900px;
+            margin: 0 auto;
+            background-color: var(--bg-block);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        .warp-input-container:focus-within {
+            border-color: var(--accent);
+        }
+
+        .prompt-line {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+        }
+
+        .prompt-symbol {
+            color: var(--accent);
+            font-family: var(--font-mono);
+            padding-top: 0.2rem;
+        }
+
+        textarea {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--text-primary);
+            font-family: var(--font-mono);
+            font-size: 1rem;
+            resize: none;
+            min-height: 24px;
+            outline: none;
+        }
+
+        .input-footer {
+            margin-top: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 0.5rem;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .expert-selector {
+            background: var(--bg-sidebar);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            padding: 4px 8px;
+            font-size: 0.75rem;
+            border-radius: 4px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        /* Views */
+        .view-content { display: none; padding: 2rem; overflow-y: auto; }
+        .view-content.active { display: block; }
+
+        .form-card {
+            background: var(--bg-block);
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            margin-bottom: 2rem;
+            max-width: 600px;
+        }
+
+        .field { margin-bottom: 1rem; }
+        .field label { display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.4rem; }
+        .field input, .field select, .field textarea {
+            width: 100%; padding: 0.6rem; background: var(--bg-sidebar); border: 1px solid var(--border);
+            border-radius: 4px; color: var(--text-primary); outline: none;
+        }
+
+        .btn {
+            background: var(--accent); color: white; border: none; padding: 0.6rem 1.2rem;
+            border-radius: 4px; cursor: pointer; font-size: 0.9rem;
+        }
+        .btn:hover { background: var(--accent-hover); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .typing { font-size: 0.8rem; color: var(--text-secondary); font-family: var(--font-mono); }
+
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="sidebar-header">
+        <span>Files</span>
+        <button onclick="fetchFiles()" title="Refresh" style="background:none; border:none; color:inherit; cursor:pointer;">↻</button>
+    </div>
+    <div class="explorer-section" id="file-explorer">
+        <!-- Files populated here -->
+        <div class="explorer-item"><i>📁</i> No files loaded</div>
+    </div>
+    
+    <div class="sidebar-header">Context</div>
+    <div style="padding: 1rem; font-size: 0.8rem; color: var(--text-secondary);">
+        Active Sources: <span id="source-count" style="color: var(--accent)">0</span>
+    </div>
+</div>
+
+<div class="main">
+    <div class="nav-tabs">
+        <div class="nav-tab active" onclick="switchView('chat')">Chat</div>
+        <div class="nav-tab" onclick="switchView('skills')">Skills</div>
+        <div class="nav-tab" onclick="switchView('sources')">Sources</div>
+    </div>
+
+    <!-- Chat View -->
+    <div id="view-chat" class="view-content active" style="padding: 0; display: flex; flex-direction: column; height: 100%;">
+        <div class="chat-history" id="chat-history">
+            <div class="warp-block">
+                <div class="block-header"><span>system</span><span>just now</span></div>
+                <div class="block-content">Warp RAG Session Started. Ingest files in the <b>Sources</b> tab to populate the file explorer.</div>
+            </div>
+        </div>
+
+        <div class="input-area">
+            <div class="warp-input-container">
+                <div class="prompt-line">
+                    <span class="prompt-symbol">❯</span>
+                    <textarea id="user-input" placeholder="Ask about your files..." rows="1" onkeydown="handleKey(event)"></textarea>
+                </div>
+                <div class="input-footer">
+                    <select id="expert-select" class="expert-selector">
+                        <option value="">✨ AI Auto-Route</option>
+                    </select>
+                    <span id="typing-status" class="typing" style="display:none">Assistant is thinking...</span>
+                    <div style="font-size: 0.7rem; color: var(--text-secondary);">⏎ to send</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Skills View -->
+    <div id="view-skills" class="view-content">
+        <h2>Expert Skills</h2>
+        
+        <!-- AI Skill Builder -->
+        <div class="form-card">
+            <h3 style="margin-bottom: 1rem; font-size: 1rem;">AI Skill Builder (Powered by Qwen Coder Next)</h3>
+            <div class="field">
+                <label>What should this expert do?</label>
+                <input type="text" id="ai-requirement" placeholder="e.g. Create a Python expert that prioritizes clean, fast code.">
+            </div>
+            <button class="btn" onclick="buildAiSkill()" id="build-ai-btn">Build & Learn Skill ✨</button>
+            <div id="build-status" style="margin-top: 1rem; font-size: 0.8rem; color: var(--text-secondary); white-space: pre-wrap; background: var(--bg-dark); padding: 0.5rem; border-radius: 4px; display:none;"></div>
+        </div>
+
+        <!-- Manual Skill Form -->
+        <div class="form-card">
+            <h3 style="margin-bottom: 1rem; font-size: 1rem;">Create New Skill (Manual)</h3>
+            <div class="field"><label>Name</label><input type="text" id="skill-name"></div>
+            <div class="field"><label>System Prompt</label><textarea id="skill-prompt" rows="4"></textarea></div>
+            <div class="field"><label>Preferred Model</label>
+                <select id="skill-model">
+                    <option value="general">General</option>
+                    <option value="coding_heavy">Coding Heavy</option>
+                    <option value="vision">Vision</option>
+                    <option value="reasoning">Reasoning</option>
+                    <option value="architecture">Architecture</option>
+                </select>
+            </div>
+            <button class="btn" onclick="saveSkill()">Create Manual Skill</button>
+        </div>
+        <div id="skills-list" style="display:grid; grid-template-columns: 1fr 1fr; gap: 1rem;"></div>
+    </div>
+
+    <!-- Sources View -->
+    <div id="view-sources" class="view-content">
+        <h2>Data Sources</h2>
+        <div class="form-card">
+            <div class="field"><label>Name</label><input type="text" id="source-name"></div>
+            <div class="field"><label>Path</label><input type="text" id="source-path" placeholder="C:\path\to\folder"></div>
+            <button class="btn" onclick="addSource()">Ingest Directory</button>
+        </div>
+        <div id="sources-list" style="display:flex; flex-direction: column; gap: 1rem;"></div>
+    </div>
+</div>
+
+<script>
+    let activeSkill = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        fetchModels();
+        fetchFiles();
+        fetchSkills();
+        fetchSources();
+    });
+
+    function switchView(view) {
+        document.querySelectorAll('.view-content').forEach(v => v.classList.remove('active'));
+        document.getElementById('view-' + view).classList.add('active');
+        document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+        if (event) event.target.classList.add('active');
+        
+        if (view === 'chat') {
+             document.getElementById('view-chat').style.display = 'flex';
+        } else {
+             document.getElementById('view-chat').style.display = 'none';
+        }
+    }
+
+    async function fetchFiles() {
+        const res = await fetch('/api/files');
+        const files = await res.json();
+        const explorer = document.getElementById('file-explorer');
+        explorer.innerHTML = '';
+        if (files.length === 0) {
+            explorer.innerHTML = '<div class="explorer-item"><i>📁</i> No files found</div>';
+            return;
+        }
+        files.forEach(file => {
+            const div = document.createElement('div');
+            div.className = 'explorer-item';
+            const icon = file.includes('.') ? '📄' : '📁';
+            div.innerHTML = `<i>${icon}</i> ${file}`;
+            explorer.appendChild(div);
+        });
+    }
+
+    async function fetchModels() {
+        const res = await fetch('/api/models');
+        const data = await res.json();
+        const select = document.getElementById('expert-select');
+        while (select.options.length > 1) select.remove(1);
+        for (const [key, val] of Object.entries(data.experts)) {
+            const opt = document.createElement('option');
+            opt.value = val; opt.textContent = `Expert: ${key}`;
+            select.appendChild(opt);
+        }
+    }
+
+    async function fetchSources() {
+        const res = await fetch('/api/sources');
+        const sources = await res.json();
+        document.getElementById('source-count').textContent = sources.length;
+        const list = document.getElementById('sources-list');
+        list.innerHTML = '';
+        sources.forEach(s => {
+            const div = document.createElement('div');
+            div.className = 'form-card';
+            div.style.margin = '0';
+            div.innerHTML = `<b>${s.name}</b><br><small>${s.path}</small>`;
+            list.appendChild(div);
+        });
+    }
+
+    async function fetchSkills() {
+        const res = await fetch('/api/skills');
+        const skills = await res.json();
+        const list = document.getElementById('skills-list');
+        list.innerHTML = '';
+        skills.forEach(s => {
+            const div = document.createElement('div');
+            div.className = 'form-card';
+            div.style.margin = '0';
+            div.innerHTML = `<b>${s.name}</b><br><small>${s.description || ''}</small><br>
+                <button class="btn" style="margin-top:0.5rem; padding: 0.3rem 0.6rem; font-size:0.7rem;" onclick="activateSkill('${s.name}')">Activate</button>`;
+            list.appendChild(div);
+        });
+    }
+
+    function activateSkill(name) {
+        activeSkill = name;
+        switchView('chat');
+        appendBlock('system', `Persona <b>${name}</b> is now active.`);
+    }
+
+    async function buildAiSkill() {
+        const req = document.getElementById('ai-requirement').value;
+        const btn = document.getElementById('build-ai-btn');
+        const status = document.getElementById('build-status');
+        if (!req) return alert("Requirement required");
+        
+        btn.disabled = true;
+        status.style.display = 'block';
+        status.textContent = "AI Architect (Qwen Coder Next) is designing skill...\nTesting compatibility with experts...\nRunning background test query...";
+        
+        try {
+            const res = await fetch('/api/skills/build', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ requirement: req })
+            });
+            const data = await res.json();
+            btn.disabled = false;
+            if (!res.ok) {
+                // FastAPI HTTPException returns {detail: "..."}
+                status.innerHTML = `<span style="color:var(--error)">❌ Build Failed:</span>\n${data.detail || data.error || 'Unknown server error'}`;
+            } else if (data.verified) {
+                status.innerHTML = `<span style="color:var(--success)">✅ Skill "${data.name}" Built & Verified!</span>\n\n<b>Test Query:</b> ${data.test_query}\n<b>Test Result:</b> ${data.test_result.substring(0, 300)}...`;
+                fetchSkills();
+            } else {
+                status.innerHTML = `<span style="color:var(--error)">❌ Build Failed during verification:</span>\n${data.error || 'Verification failed — test query did not produce a valid answer.'}\n\n<b>Test Query:</b> ${data.test_query || 'N/A'}\n<b>Test Result:</b> ${(data.test_result || 'N/A').substring(0, 300)}`;
+            }
+        } catch (e) { btn.disabled = false; status.textContent = "Error: " + e.message; }
+    }
+
+    async function addSource() {
+        const name = document.getElementById('source-name').value;
+        const path = document.getElementById('source-path').value;
+        await fetch('/api/ingest', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ name, path })
+        });
+        alert("Ingestion started.");
+        fetchSources();
+        fetchFiles();
+    }
+
+    async function saveSkill() {
+        const skill = {
+            name: document.getElementById('skill-name').value,
+            system_prompt: document.getElementById('skill-prompt').value,
+            preferred_model: document.getElementById('skill-model').value
+        };
+        await fetch('/api/skills', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(skill)
+        });
+        fetchSkills();
+        document.getElementById('skill-name').value = '';
+        document.getElementById('skill-prompt').value = '';
+    }
+
+    function handleKey(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('user-input');
+        const text = input.value.trim();
+        if (!text) return;
+
+        appendBlock('user', text);
+        input.value = '';
+        document.getElementById('typing-status').style.display = 'inline';
+
+        try {
+            const res = await fetch('/api/chat', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    message: text,
+                    model: document.getElementById('expert-select').value || null,
+                    skill_name: activeSkill
+                })
+            });
+            const data = await res.json();
+            document.getElementById('typing-status').style.display = 'none';
+            appendBlock('ai', data.answer, data.sources, data.model_used);
+        } catch (e) {
+            document.getElementById('typing-status').style.display = 'none';
+            appendBlock('system', 'Error: ' + e.message);
+        }
+    }
+
+    function appendBlock(role, text, sources = [], model = '') {
+        const history = document.getElementById('chat-history');
+        const block = document.createElement('div');
+        block.className = 'warp-block';
+        
+        const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        const sourceHtml = sources.map(s => `<span class="source-tag">📄 ${s}</span>`).join('');
+        const modelInfo = model ? ` • ${model}` : '';
+
+        block.innerHTML = `
+            <div class="block-header">
+                <span>${role}${modelInfo}</span>
+                <span>${time}</span>
+            </div>
+            <div class="block-content">${text}<br>${sourceHtml}</div>
+        `;
+        
+        history.appendChild(block);
+        history.scrollTop = history.scrollHeight;
+    }
+
+</script>
+</body>
+</html>

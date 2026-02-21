@@ -30,6 +30,77 @@ def load_config(config_path: str = "config.yaml") -> dict:
         return yaml.safe_load(f)
 
 
+class ModelRouter:
+    """
+    Analyzes queries to route them to the best available expert model.
+    """
+    def __init__(self, client: OpenAI, config: dict):
+        self.client = client
+        self.config = config
+        self.router_model = config["routing"].get("router_model", "qwen2.5-7b-instruct")
+        self.experts = config["models"].get("experts", {})
+        self.default_model = config["routing"].get("default_model", "qwen2.5-7b-instruct")
+
+    def route(self, query: str) -> str:
+        """
+        Determine the intent of the query and return the model ID to use.
+        """
+        if not self.experts:
+            return self.default_model
+
+        query_lower = query.lower()
+        
+        # 1. Vision Check
+        if any(kw in query_lower for kw in ["image", "pdf", "screenshot", "vision", "see", "look at", "scan"]):
+            return self.experts.get("vision", self.default_model)
+            
+        # 2. Architecture / Design Check
+        if any(kw in query_lower for kw in ["architecture", "react", "typescript", "backend", "design", "structure"]):
+            return self.experts.get("architecture", self.default_model)
+
+        # 3. Heavy Coding / CAD Check
+        if any(kw in query_lower for kw in ["algorithm", "cad", "complex", "performance", "math", "parsing"]):
+            return self.experts.get("coding_heavy", self.default_model)
+
+        # 4. Use LLM Router for fine-grained selection
+        try:
+            categories = list(self.experts.keys())
+            # Qwen Coder Next is smart; ask it to analyze and route
+            prompt = (
+                f"You are the Root Dispatcher. Analyze the user's request and branch it to the most capable expert model.\n"
+                f"Available Experts:\n"
+                f"- vision: For screenshots, images, PDFs, visual analysis.\n"
+                f"- architecture: For high-level system design, backend structure, React/TS patterns.\n"
+                f"- coding_heavy: For complex algorithms, math, CAD parsing, optimization.\n"
+                f"- reasoning: For logical workflows, step-by-step deduction.\n"
+                f"- fast_iteration: For simple changes, refactoring, summarization.\n"
+                f"- deep_reasoning: For multi-module integration, system planning.\n"
+                f"- utility: For formatting, schema generation, cleanup.\n\n"
+                f"User Query: \"{query}\"\n\n"
+                f"Instructions: Return ONLY the category name (e.g., 'vision' or 'coding_heavy')."
+            )
+            response = self.client.chat.completions.create(
+                model=self.router_model,
+                messages=[{"role": "user", "content": prompt}],
+                max_tokens=10,
+                temperature=0.0
+            )
+            category = response.choices[0].message.content.strip().lower()
+            
+            # Clean up response (sometimes models add punctuation)
+            import re
+            clean_category = re.sub(r'[^a-z_]', '', category)
+            
+            for key in self.experts:
+                if key == clean_category or key in category:
+                    return self.experts[key]
+            
+            return self.default_model
+        except Exception as e:
+            print(f"  [Router Error] Fallback: {e}")
+            return self.default_model
+
+
 class LMStudioRAG:
     """
     RAG system powered by multiple local LLMs via LM Studio.
@@ -78,6 +149,11 @@ class LMStudioRAG:
             name=self.collection_name,
             metadata={"hnsw:space": "cosine"},
         )
+        
+        # Initialize Router if enabled
+        self.router = None
+        if self.config.get("routing", {}).get("enabled", False):
+            self.router = ModelRouter(self.client, self.config)
 
     # ── Document Loading ─────────────────────────────────────────────
 
@@ -258,25 +334,35 @@ class LMStudioRAG:
 
     # ── Generation ───────────────────────────────────────────────────
 
-    def query(self, question: str, show_sources: bool = True) -> str:
+    def query(self, question: str, show_sources: bool = True, model_override: str = None) -> dict:
         """
         Full RAG pipeline:
-          1. Embed question (embedding model)
-          2. Retrieve relevant chunks from ChromaDB
-          3. Generate answer (chat model)
-
-        This demonstrates the multi-model approach from the video —
-        two different models working together in one pipeline.
+          1. Router determines best model (if enabled)
+          2. Embed question (embedding model)
+          3. Retrieve relevant chunks from ChromaDB
+          4. Generate answer (routed expert model)
+        
+        Returns a dict with 'answer', 'sources', and 'model_used'.
         """
         if self.collection.count() == 0:
-            return "No documents ingested yet. Use 'ingest' to add documents first."
+            return {"answer": "No documents ingested yet. Use 'ingest' to add documents first.", "sources": [], "model_used": "none"}
+
+        # Step 0: Route to the best model
+        selected_model = model_override
+        if not selected_model:
+            if self.router:
+                print(f"  Routing query via [{self.router.router_model}]...")
+                selected_model = self.router.route(question)
+                print(f"  → Routed to: {selected_model}")
+            else:
+                selected_model = self.chat_model
 
         # Step 1 & 2: Retrieve relevant context
         print(f"  Retrieving context via [{self.embedding_model}]...")
         chunks = self._retrieve(question)
 
         if not chunks:
-            return "No relevant context found for your question."
+            return {"answer": "No relevant context found for your question.", "sources": [], "model_used": selected_model}
 
         # Build context string from retrieved chunks
         context_parts = []
@@ -293,24 +379,31 @@ class LMStudioRAG:
             f"Answer based on the context above:"
         )
 
-        print(f"  Generating answer via [{self.chat_model}]...")
-        response = self.client.chat.completions.create(
-            model=self.chat_model,
-            messages=[
-                {"role": "system", "content": self.system_prompt},
-                {"role": "user", "content": user_message},
-            ],
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-        )
+        print(f"  Generating answer via [{selected_model}]...")
+        try:
+            response = self.client.chat.completions.create(
+                model=selected_model,
+                messages=[
+                    {"role": "system", "content": self.system_prompt},
+                    {"role": "user", "content": user_message},
+                ],
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+            )
+            answer = response.choices[0].message.content
+        except Exception as e:
+            answer = f"Error generating answer with model '{selected_model}': {e}"
 
-        answer = response.choices[0].message.content
-
+        sources = list(set(c["source"] for c in chunks))
+        
         if show_sources:
-            sources = set(c["source"] for c in chunks)
             answer += f"\n\n📄 Sources: {', '.join(sources)}"
 
-        return answer
+        return {
+            "answer": answer,
+            "sources": sources,
+            "model_used": selected_model
+        }
 
     # ── Status ───────────────────────────────────────────────────────
 
@@ -341,3 +434,76 @@ class LMStudioRAG:
             metadata={"hnsw:space": "cosine"},
         )
         print(f"Cleared collection '{self.collection_name}'.")
+
+    def generate_and_test_skill(self, requirement: str) -> dict:
+        """
+        Uses Qwen Coder Next to:
+        1. Design a skill (System Prompt, Expert Selection)
+        2. Generate a 'Learning' test case
+        3. Execute the test to verify model compatibility
+        """
+        print(f"  [Skill Builder] Analyzing requirement: {requirement}")
+        
+        # 1. Design Phase
+        design_prompt = (
+            f"You are the Skill Architect. Create a specialized RAG skill for this requirement: \"{requirement}\"\n\n"
+            f"Available Experts: {', '.join(self.router.experts.keys())}\n\n"
+            "Return a JSON object exactly like this:\n"
+            "{\n"
+            "  \"name\": \"Short Skill Name\",\n"
+            "  \"description\": \"Detailed description\",\n"
+            "  \"system_prompt\": \"The full expert system prompt\",\n"
+            "  \"preferred_model\": \"expert_category_name\",\n"
+            "  \"test_query\": \"A sample question to test this skill\"\n"
+            "}"
+        )
+        
+        try:
+            response = self.client.chat.completions.create(
+                model=self.router.router_model,
+                messages=[{"role": "user", "content": design_prompt}],
+                response_format={"type": "json_object"}, # High reliability if supported
+                temperature=0.2
+            )
+            import json
+            skill_design = json.loads(response.choices[0].message.content)
+            
+            # 2. Learning/Test Phase
+            test_query = skill_design.get("test_query", "Test")
+            print(f"  [Skill Builder] Learning/Testing skill with query: {test_query}")
+            
+            # Temporary override for test
+            orig_prompt = self.system_prompt
+            self.system_prompt = skill_design["system_prompt"]
+            expert_model = self.router.experts.get(skill_design["preferred_model"], self.chat_model)
+            
+            test_result = self.query(test_query, model_override=expert_model)
+            self.system_prompt = orig_prompt # Restore
+            
+            skill_design["test_result"] = test_result["answer"]
+
+            # Verify the test produced a real answer, not an error response.
+            # Only fail on actual system/API errors, not on the word "Error"
+            # appearing in educational content (e.g. "Error handling").
+            answer = test_result["answer"]
+            error_indicators = [
+                "Error generating answer with model",
+                "Error connecting",
+                "No documents ingested yet",
+                "No relevant context found",
+            ]
+            failed_reason = None
+            for indicator in error_indicators:
+                if indicator in answer:
+                    failed_reason = indicator
+                    break
+
+            skill_design["verified"] = failed_reason is None
+            if failed_reason:
+                skill_design["error"] = f"Test query failed: {failed_reason}"
+            
+            return skill_design
+            
+        except Exception as e:
+            print(f"  [Skill Builder] Error: {e}")
+            return {"error": str(e)}
