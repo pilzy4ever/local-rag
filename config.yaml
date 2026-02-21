@@ -1,0 +1,41 @@
+# LM Studio Multi-Model RAG Configuration
+# Based on: https://www.youtube.com/watch?v=OIhf0wbT-FU
+
+lmstudio:
+  base_url: "http://localhost:1234/v1"
+  api_key: "lm-studio"  # LM Studio ignores API keys but openai client requires one
+
+# Model assignments — use different models for different tasks
+models:
+  # Embedding model for vectorizing documents and queries.
+  # You need a dedicated embedding model in LM Studio.
+  # Download one via: LM Studio > Search > "nomic-embed-text" or "bge-small"
+  embedding: "text-embedding-nomic-embed-text-v1.5"
+
+  # Chat model for generating answers from retrieved context.
+  # Pick any of your loaded LLMs.
+  chat: "qwen/qwen3-coder-30b"
+
+# Document chunking settings
+chunking:
+  chunk_size: 512       # tokens per chunk (approximate, using character count / 4)
+  chunk_overlap: 64     # overlap between chunks for context continuity
+
+# Retrieval settings
+retrieval:
+  top_k: 5              # number of chunks to retrieve per query
+  collection_name: "local_rag_docs"
+
+# Generation settings
+generation:
+  temperature: 0.3
+  max_tokens: 2048
+  system_prompt: |
+    You are a helpful assistant that answers questions based on the provided context.
+    Use ONLY the information from the context below to answer. If the context doesn't
+    contain enough information, say so honestly. Cite which document(s) your answer
+    comes from when possible.
+
+# Storage
+storage:
+  persist_dir: "./chroma_db"
