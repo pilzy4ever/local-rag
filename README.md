@@ -1,4 +1,4 @@
-# Local RAG — Multi-Model RAG with LM Studio
+# Pilzys Headspace — Multi-Model RAG with LM Studio
 
 A fully local Retrieval-Augmented Generation system that uses **multiple LLMs simultaneously** via [LM Studio](https://lmstudio.ai).
 
